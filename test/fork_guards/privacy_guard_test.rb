@@ -21,12 +21,16 @@ class PrivacyGuardTest < ActiveSupport::TestCase
   # posthog is the dangerous one: upstream defaults POSTHOG_FEEDBACK_ENABLED to
   # "true" in production, so production MUST set it false (we do, in both
   # ~/docker-apps/sure/.env and the x-rails-env anchor of compose.yml).
+  # The 00_ prefix makes it load before content_security_policy.rb, which
+  # reads its config. The client also needs an https POSTHOG_HOST.
+  POSTHOG_INITIALIZER = "00_posthog.rb"
+
   KNOWN_TELEMETRY = {
-    "posthog-ruby"  => { initializer: "posthog.rb",  env: %w[POSTHOG_KEY POSTHOG_FEEDBACK_ENABLED] },
+    "posthog-ruby"  => { initializer: POSTHOG_INITIALIZER, env: %w[POSTHOG_KEY POSTHOG_FEEDBACK_ENABLED] },
     # Upstream moved the Gemfile entry to posthog-rails (2026-11, pulls
     # posthog-ruby in). Only safe while it stays `require: false`: its railtie
     # would otherwise auto-capture exceptions. Enforced by a test below.
-    "posthog-rails" => { initializer: "posthog.rb",  env: %w[POSTHOG_KEY POSTHOG_FEEDBACK_ENABLED] },
+    "posthog-rails" => { initializer: POSTHOG_INITIALIZER, env: %w[POSTHOG_KEY POSTHOG_FEEDBACK_ENABLED] },
     "sentry-ruby"   => { initializer: "sentry.rb",   env: %w[SENTRY_DSN] },
     "sentry-rails"  => { initializer: "sentry.rb",   env: %w[SENTRY_DSN] },
     "sentry-sidekiq" => { initializer: "sentry.rb",  env: %w[SENTRY_DSN] },
@@ -104,10 +108,10 @@ class PrivacyGuardTest < ActiveSupport::TestCase
   # POSTHOG_FEEDBACK_ENABLED=false. If upstream renames that variable, our
   # setting becomes a dead no-op and telemetry turns itself back on, silently.
   test "the PostHog opt-out knob our production relies on still exists by name" do
-    source = Rails.root.join("config/initializers/posthog.rb").read
+    source = Rails.root.join("config/initializers", POSTHOG_INITIALIZER).read
 
     assert_includes source, "POSTHOG_FEEDBACK_ENABLED",
-      "POSTHOG_FEEDBACK_ENABLED is gone from posthog.rb. Production sets this to false to stop " \
+      "POSTHOG_FEEDBACK_ENABLED is gone from #{POSTHOG_INITIALIZER}. Production sets this to false to stop " \
       "the daily web_ui_served_daily event (which includes the requester IP with geo-IP enabled). " \
       "If it was renamed, update .env AND the compose x-rails-env anchor to the new name BEFORE " \
       "deploying, or analytics resumes without anyone noticing."
@@ -185,7 +189,7 @@ class PrivacyGuardTest < ActiveSupport::TestCase
 
   # posthog-rails ships a railtie that captures exceptions (and can instrument
   # requests) as soon as it is loaded. Upstream declares it `require: false`
-  # and loads only the core client from posthog.rb, which is what keeps it
+  # and loads only the core client from 00_posthog.rb, which is what keeps it
   # behind POSTHOG_KEY / POSTHOG_FEEDBACK_ENABLED.
   test "posthog-rails is never auto-loaded" do
     gemfile = Rails.root.join("Gemfile").read
