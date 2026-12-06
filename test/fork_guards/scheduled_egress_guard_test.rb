@@ -10,9 +10,12 @@ require "test_helper"
 # on our side and no conflict in the merge. Same shape as upstream #4141's logo
 # lookups. Standing rule: this instance transmits nothing to anyone.
 #
-# Every job in config/schedule.yml runs here with the network blocked, in the
-# production AI state. A job not on the list below fails the build the moment
-# it makes a request, so a NEW scheduled job is guilty until reviewed.
+# Every scheduled job runs here with the network blocked, in the production AI
+# state: the entries in config/schedule.yml AND the jobs that CronScheduler
+# subclasses register at boot (sync_all_accounts, import_market_data), which
+# never appear in that file. A job not on the list below fails the build the
+# moment it makes a request, so a NEW scheduled job is guilty until reviewed,
+# whichever way it is scheduled.
 class ScheduledEgressGuardTest < ActiveSupport::TestCase
   include ActiveJob::TestHelper
 
@@ -25,7 +28,14 @@ class ScheduledEgressGuardTest < ActiveSupport::TestCase
     "refresh_demo_family" => "DemoFamilyRefreshJob",
     # Probes the configured market-data provider with fixed public tickers
     # (MSFT, AAPL); sends nothing about this family.
-    "run_security_health_checks" => "SecurityHealthCheckJob"
+    "run_security_health_checks" => "SecurityHealthCheckJob",
+    # The app's purpose: syncs every connected account with its provider
+    # (Plaid here). Registered by AutoSyncScheduler, not schedule.yml.
+    "sync_all_accounts" => "SyncAllJob",
+    # Daily prices and exchange rates from the configured market-data provider
+    # (Twelve Data here) for the securities and currencies the family holds.
+    # Registered by MarketDataScheduler, not schedule.yml.
+    "import_market_data" => "ImportMarketDataJob"
   }.freeze
 
   setup do
@@ -45,9 +55,8 @@ class ScheduledEgressGuardTest < ActiveSupport::TestCase
       { status: 599, body: "" }
     end
 
-    schedule = YAML.load_file(Rails.root.join("config/schedule.yml"), aliases: true)
-    jobs = schedule.select { |_, cfg| cfg.is_a?(Hash) && cfg["class"] }
-    assert_operator jobs.size, :>=, 15, "config/schedule.yml parsed to only #{jobs.size} jobs -- the guard would be vacuous"
+    jobs = scheduled_jobs
+    assert_operator jobs.size, :>=, 17, "found only #{jobs.size} scheduled jobs -- the guard would be vacuous"
 
     jobs.each do |name, cfg|
       next if REVIEWED_NETWORK_JOBS.key?(name)
@@ -69,12 +78,39 @@ class ScheduledEgressGuardTest < ActiveSupport::TestCase
   end
 
   test "the reviewed exceptions still exist under the same class" do
-    schedule = YAML.load_file(Rails.root.join("config/schedule.yml"), aliases: true)
+    jobs = scheduled_jobs
     REVIEWED_NETWORK_JOBS.each do |name, klass|
-      next unless schedule.key?(name)
+      next unless jobs.key?(name)
 
-      assert_equal klass, schedule[name]["class"],
-        "#{name} now runs #{schedule[name]["class"]}, not the #{klass} that was reviewed. Re-review it before allowing it to call out."
+      assert_equal klass, jobs[name]["class"],
+        "#{name} now runs #{jobs[name]["class"]}, not the #{klass} that was reviewed. Re-review it before allowing it to call out."
     end
   end
+
+  test "jobs registered by CronScheduler subclasses are found, not skipped" do
+    dynamic = dynamic_jobs
+    assert_includes dynamic.keys, "sync_all_accounts",
+      "AutoSyncScheduler's job was not discovered, so jobs scheduled outside config/schedule.yml are invisible to this guard."
+    assert_includes dynamic.keys, "import_market_data",
+      "MarketDataScheduler's job was not discovered, so jobs scheduled outside config/schedule.yml are invisible to this guard."
+  end
+
+  private
+    # name => { "class" => ..., "args" => ... }, from both sources the app schedules with.
+    def scheduled_jobs
+      schedule = YAML.load_file(Rails.root.join("config/schedule.yml"), aliases: true)
+      from_file = schedule.select { |_, cfg| cfg.is_a?(Hash) && cfg["class"] }
+      from_file.merge(dynamic_jobs)
+    end
+
+    # CronScheduler subclasses register their job at boot via Sidekiq::Cron, so
+    # it never appears in config/schedule.yml. Ask each one for the attributes
+    # it would register, the same call its upsert uses.
+    def dynamic_jobs
+      Rails.autoloaders.main.eager_load_dir(Rails.root.join("app/services"))
+      CronScheduler.descendants.to_h do |scheduler|
+        attributes = scheduler.send(:job_attributes, "0 0 * * *")
+        [ attributes[:name].to_s, { "class" => attributes[:class].to_s, "args" => attributes[:args] } ]
+      end
+    end
 end
