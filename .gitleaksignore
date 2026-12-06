@@ -39,3 +39,7 @@ test/models/ai/instrumentation/metadata_tracing_test.rb:generic-api-key:8
 # German UI placeholder text ("Trading-212-Secret-Key einfügen" = "paste your
 # Trading 212 secret key"), not a credential.
 config/locales/views/settings/providers/de.yml:generic-api-key:272
+# Upstream docs quoting the OLD public default SECRET_KEY_BASE of the example
+# compose files, as a value operators must NOT use. Public by design; prod
+# does not use it (checked 2026-11-30).
+docs/hosting/docker.md:generic-api-key:548
