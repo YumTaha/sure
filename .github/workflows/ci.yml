@@ -155,13 +155,16 @@ jobs:
 
     steps:
       - name: Install packages
+        timeout-minutes: 5
         run: |
           set -euo pipefail
-          # The runner image ships a Google Chrome apt source that intermittently
-          # serves a stale index ("Hash Sum mismatch"), which fails `apt-get
-          # update` for packages that have nothing to do with Chrome. Retry with
-          # a cleared list cache, then without that source. This job never needs
-          # Chrome, so dropping the source is always safe here.
+          # The runner image's unused Microsoft source intermittently answers 403
+          # and fails the whole step; remove it before updating. Its Google
+          # Chrome apt source intermittently serves a stale index ("Hash Sum
+          # mismatch"), so retry with a cleared list cache, then without that
+          # source. This job never needs Chrome, so dropping it is always safe.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list \
+            /etc/apt/sources.list.d/microsoft-prod.sources
           sudo apt-get update -o Acquire::Retries=3 \
             || { sudo rm -rf /var/lib/apt/lists/*; sudo apt-get update -o Acquire::Retries=3; } \
             || { sudo rm -f /etc/apt/sources.list.d/google-chrome*.list
@@ -280,10 +283,13 @@ jobs:
 
     steps:
       - name: Install packages
+        timeout-minutes: 5
         run: |
           set -euo pipefail
-          # Same stale Google Chrome apt-source retry as the unit job; this job
-          # never needs Chrome, so dropping that source is always safe here.
+          # Same Microsoft-source removal and stale Google Chrome apt-source
+          # retry as the unit job; this job never needs Chrome either.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list \
+            /etc/apt/sources.list.d/microsoft-prod.sources
           sudo apt-get update -o Acquire::Retries=3 \
             || { sudo rm -rf /var/lib/apt/lists/*; sudo apt-get update -o Acquire::Retries=3; } \
             || { sudo rm -f /etc/apt/sources.list.d/google-chrome*.list
@@ -352,12 +358,16 @@ jobs:
 
     steps:
       - name: Install packages
+        timeout-minutes: 5
         run: |
           set -euo pipefail
-          # See the unit job for why `apt-get update` is retried: the runner's
-          # Google Chrome apt source intermittently serves a stale index. This
-          # job does need Chrome, so the source is only dropped as a last resort
-          # and we then fall back to the Chrome preinstalled on the image.
+          # The runner image's unused Microsoft source intermittently answers 403
+          # and fails the whole step; remove it before updating. See the unit
+          # job for why `apt-get update` is retried. This job does need Chrome,
+          # so the Chrome source is only dropped as a last resort and we then
+          # fall back to the Chrome preinstalled on the image.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list \
+            /etc/apt/sources.list.d/microsoft-prod.sources
           sudo apt-get update -o Acquire::Retries=3 \
             || { sudo rm -rf /var/lib/apt/lists/*; sudo apt-get update -o Acquire::Retries=3; } \
             || { sudo rm -f /etc/apt/sources.list.d/google-chrome*.list
