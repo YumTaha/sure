@@ -3,6 +3,12 @@
 require "test_helper"
 
 class Api::V1::AccountsControllerTest < ActionDispatch::IntegrationTest
+  # Fork: institution logo lookups are off unless ACCOUNT_LOGO_FETCH_ENABLED is
+  # set (see test/fork_guards/privacy_guard_test.rb). A test here asserts the
+  # fetch job is enqueued on a domain change, so this file opts the feature in.
+  setup { ENV["ACCOUNT_LOGO_FETCH_ENABLED"] = "true" }
+  teardown { ENV.delete("ACCOUNT_LOGO_FETCH_ENABLED") }
+
   setup do
     @user = users(:family_admin) # dylan_family user
     @other_family_user = users(:family_member)
