@@ -116,7 +116,7 @@ class PlaidItem::AccountsSnapshot
       return @investments_data if defined?(@investments_data)
       return nil unless can_fetch_investments?
 
-      @investments_data = fetch_product_data("investments") do
+      @investments_data = fetch_optional_product("investments") do
         plaid_provider.get_item_investments(plaid_item.access_token)
       end
     rescue Plaid::ApiError => e
@@ -147,16 +147,9 @@ class PlaidItem::AccountsSnapshot
       return @liabilities_data if defined?(@liabilities_data)
       return nil unless can_fetch_liabilities?
 
-      # Once liabilities is billed, errors raise rather than clearing the
-      # liabilities already stored; until then it may still be initializing.
-      @liabilities_data =
-        if liabilities_billed?
-          plaid_provider.get_item_liabilities(plaid_item.access_token)
-        else
-          fetch_product_data("liabilities") do
-            plaid_provider.get_item_liabilities(plaid_item.access_token)
-          end
-        end
+      @liabilities_data = fetch_optional_product("liabilities") do
+        plaid_provider.get_item_liabilities(plaid_item.access_token)
+      end
     rescue Plaid::ApiError => e
       error_code = plaid_error_code(e)
       raise unless optional_product_unavailable?("liabilities", error_code)
@@ -181,8 +174,10 @@ class PlaidItem::AccountsSnapshot
         !product_billed?(product)
     end
 
-    def liabilities_billed?
-      product_billed?("liabilities")
+    # Once a product is billed, errors raise rather than leaving its stored data
+    # silently stale; until then a consented product may still be initializing.
+    def fetch_optional_product(product, &block)
+      product_billed?(product) ? yield : fetch_product_data(product, &block)
     end
 
     def product_billed?(product)

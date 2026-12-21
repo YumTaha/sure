@@ -254,7 +254,11 @@ class PlaidItem::AccountsSnapshotTest < ActiveSupport::TestCase
   end
 
   test "still raises unavailable-investments errors once investments was added to the item" do
-    @plaid_item.update!(available_products: [], billed_products: [ "investments" ])
+    @plaid_item.update!(
+      available_products: [],
+      billed_products: [ "investments" ],
+      raw_payload: { "consented_products" => [ "investments" ] }
+    )
 
     %w[PRODUCTS_NOT_SUPPORTED ACCESS_NOT_GRANTED NO_INVESTMENT_ACCOUNTS].each do |error_code|
       provider = mock
