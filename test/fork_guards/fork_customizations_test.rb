@@ -108,7 +108,8 @@ class ForkCustomizationsTest < ActiveSupport::TestCase
       "oauth2" => "2.0.25",       # GHSA-pp92-crg2-gfv9, HIGH: bearer leak via redirect
       "sidekiq-cron" => "2.4.0",  # CVE-2025-67202, web UI XSS
       "msgpack" => "1.8.2",
-      "websocket-driver" => "0.9.0" # GHSA-pf93-24xc-xgxc, Critical: crafted-frame DoS (Action Cable)
+      "websocket-driver" => "0.9.0", # GHSA-pf93-24xc-xgxc, Critical: crafted-frame DoS (Action Cable)
+      "rack-mini-profiler" => "5.0.2" # GHSA-vpwq-mhp7-6mvh, XSS in snapshots page/templates
     }
     lock = File.read(Rails.root.join("Gemfile.lock"))
 
