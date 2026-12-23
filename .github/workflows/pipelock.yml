@@ -41,6 +41,7 @@ jobs:
             test/initializers/logtail_test.rb
             app/views/reports/google_sheets_instructions.html.erb
             app/views/settings/providers/_enable_banking_panel.html.erb
+            test/lib/mailer_url_options_test.rb
             config/locales/views/reports/ca.yml
             config/locales/views/reports/de.yml
             config/locales/views/reports/en.yml
